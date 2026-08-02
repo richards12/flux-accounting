@@ -24,7 +24,12 @@ resolved, please see the :doc:`../components/limits` page.
 inconsistent and/or inaccurate. How can I resolve this?**
 
 If it seems like association or bank job usage values don't look correct, the
-first thing to check would be the consistency between the association's
+first check ``usage_calculation_mode`` with ``flux account view-config``. In
+the default exponential mode, confirm that ``usage_update_state.last_update``
+is advancing and inspect the update service log for jobs skipped because no
+matching ``(userid, bank)`` association was found.
+
+In periodic compatibility mode, check the consistency between the association's
 ``userid`` column in both the ``association_table`` and the
 ``job_usage_factor_table``. If they are reporting different values, then the
 script that updates job usage values for that association will be skipped

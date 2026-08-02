@@ -52,11 +52,12 @@ job usage/fair-share updates
    :alt: flux account-fetch-job-records
    :align: center
 
-As jobs are run, flux-accounting will query the `Flux KVS`_ to fetch completed
-jobs and store them in the ``jobs`` table in order to calculate job usage
-values for associations and the banks they belong to.
-``flux account-update-usage`` will walk through each association and bank and
-calculate new job usage values as well as apply a decay value to older jobs.
+As jobs are run, flux-accounting queries Flux for running and newly inactive
+jobs. ``flux account-update-usage`` charges only the portion of each job since
+the previous update, applies elapsed-time exponential decay to existing usage,
+and aggregates new values for associations and banks. Completed job records
+are also stored in the ``jobs`` table for reporting and periodic compatibility
+mode.
 ``flux account-update-fshare`` will perform the same traversal and subsequently
 update each association's fair-share value.
 

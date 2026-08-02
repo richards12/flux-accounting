@@ -5,6 +5,7 @@ acctpy_PYTHON = \
 	queue_subcommands.py \
 	project_subcommands.py \
 	job_usage_calculation.py \
+	continuous_usage.py \
 	jobs_table_subcommands.py \
 	db_info_subcommands.py \
 	create_db.py \

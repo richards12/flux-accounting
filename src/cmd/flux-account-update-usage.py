@@ -17,6 +17,7 @@ import os
 
 import fluxacct.accounting
 from fluxacct.accounting import job_usage_calculation as job_usage
+from fluxacct.accounting import continuous_usage
 from fluxacct.accounting import util
 
 LOGGER = logging.getLogger(__name__)
@@ -73,7 +74,18 @@ def main():
     conn = est_sqlite_conn(path)
 
     try:
-        job_usage.update_job_usage(conn)
+        row = conn.execute(
+            "SELECT value FROM config_table WHERE key='usage_calculation_mode'"
+        ).fetchone()
+        mode = row[0].lower() if row is not None else "periodic"
+        if mode == "exponential":
+            continuous_usage.update_job_usage(conn)
+        elif mode == "periodic":
+            job_usage.update_job_usage(conn)
+        else:
+            raise ValueError(
+                "usage_calculation_mode must be 'exponential' or 'periodic'"
+            )
     except sqlite3.OperationalError as exc:
         LOGGER.exception(
             "SQLite operational error during job-usage update; rolled back. "

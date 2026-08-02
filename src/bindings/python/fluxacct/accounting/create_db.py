@@ -151,6 +151,22 @@ def create_db(
     )
     LOGGER.info("Created t_half_life_period_table successfully")
 
+    # Continuous Usage Timestamp Table
+    # marks the common lower bound of the next incremental usage interval
+    LOGGER.info("Creating usage_update_state table in DB...")
+    conn.execute(
+        """
+            CREATE TABLE IF NOT EXISTS usage_update_state (
+                cluster      tinytext PRIMARY KEY DEFAULT 'cluster',
+                last_update  real                NOT NULL
+            );"""
+    )
+    conn.execute(
+        "INSERT INTO usage_update_state (cluster, last_update) VALUES (?, ?)",
+        ("cluster", time.time()),
+    )
+    LOGGER.info("Created usage_update_state table successfully")
+
     # Queue Table
     # stores queues, associated priorities, and limit information
     LOGGER.info("Creating queue_table in DB...")
@@ -309,6 +325,14 @@ def create_db(
             "deny_unknown_queues",
             "false",
         ),
+    )
+    conn.execute(
+        "INSERT INTO config_table VALUES (?, ?)",
+        ("usage_calculation_mode", "exponential"),
+    )
+    conn.execute(
+        "INSERT INTO config_table VALUES (?, ?)",
+        ("exponential_decay_half_life", str(604800)),
     )
     conn.commit()
     LOGGER.info("Created config_table successfully")

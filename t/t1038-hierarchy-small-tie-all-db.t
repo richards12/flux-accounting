@@ -37,6 +37,7 @@ test_expect_success 'add users/banks to DB' '
 '
 
 test_expect_success 'update usage and fair-share for the users/banks' '
+	flux account edit-config usage_calculation_mode=periodic &&
 	flux python ${UPDATE_USAGE} ${SMALL_TIE_ALL} leaf.1.1 100 &&
 	flux python ${UPDATE_USAGE} ${SMALL_TIE_ALL} leaf.1.2 10 &&
 	flux python ${UPDATE_USAGE} ${SMALL_TIE_ALL} leaf.1.3 10 &&

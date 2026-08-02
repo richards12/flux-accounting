@@ -20,7 +20,8 @@ and all of the users under those banks back to 0.
 
 .. option:: --ignore-older-than
 
-    A timestamp to which older jobs will be ignored when calculating job
-    usage; accepts multiple formats: seconds since epoch timestamp or human
-    readable timestamp (e.g. ``01/01/2025``, ``2025-01-01 08:00:00``, ``Jan 1,
-    2025 8am``)
+    A timestamp before which usage will be ignored when calculating job usage.
+    In exponential mode, running jobs begin accruing again after this cutoff.
+    Accepts multiple formats: seconds since epoch timestamp or human readable
+    timestamp (e.g. ``01/01/2025``, ``2025-01-01 08:00:00``, ``Jan 1, 2025
+    8am``).

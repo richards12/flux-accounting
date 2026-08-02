@@ -56,6 +56,7 @@ test_expect_success 'get all the tables of the old DB and check that new table w
 	bank_table
 	job_usage_factor_table
 	t_half_life_period_table
+	usage_update_state
 	project_table
 	jobs
 	priority_factor_weight_table

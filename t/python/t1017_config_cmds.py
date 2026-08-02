@@ -218,6 +218,36 @@ class TestAccountingCLI(unittest.TestCase):
         ).fetchone()
         self.assertEqual(test["value"], "True")
 
+    def test_33_edit_exponential_usage_config(self):
+        d.edit_config(
+            conn,
+            key_value_strings=[
+                "exponential_decay_half_life=14d",
+            ],
+        )
+        half_life = cur.execute(
+            "SELECT value FROM config_table WHERE key='exponential_decay_half_life'"
+        ).fetchone()[0]
+        self.assertEqual(half_life, "1209600.0")
+
+    def test_34_reject_bad_exponential_usage_config(self):
+        with self.assertRaises(ValueError):
+            d.edit_config(conn, ["exponential_decay_half_life=0"])
+        with self.assertRaises(ValueError):
+            d.edit_config(conn, ["usage_calculation_mode=unknown"])
+
+    def test_35_switching_to_exponential_resets_checkpoint(self):
+        d.edit_config(conn, ["usage_calculation_mode=periodic"])
+        cur.execute(
+            "UPDATE usage_update_state SET last_update=1 WHERE cluster='cluster'"
+        )
+        conn.commit()
+        d.edit_config(conn, ["usage_calculation_mode=exponential"])
+        checkpoint = cur.execute(
+            "SELECT last_update FROM usage_update_state WHERE cluster='cluster'"
+        ).fetchone()[0]
+        self.assertGreater(checkpoint, 1.0)
+
     # trying to set deny_unknown_queues to invalid value will raise a ValueError
     def test_31_edit_deny_unknown_queues_bad_1(self):
         with self.assertRaisesRegex(

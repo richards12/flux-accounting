@@ -4,19 +4,40 @@
 Job Usage Calculation
 #####################
 
-By default, the raw job usage factor for an association is defined as the sum
-of products of number of nodes used (``nnodes``) and time elapsed
-(``t_elapsed``). To calculate the raw usage for a given association *U*:
+By default, the raw job usage contribution for an association is defined as the
+sum of products of resources used and elapsed time. With the default resource
+weights, only nodes are counted. To calculate the raw contribution *C*:
 
-:math:`U = sum(nnodes \times t\_elapsed)`
+:math:`C = sum(nnodes \times t\_elapsed)`
 
-flux-accounting keeps track of job usage in a table according to two properties
-that are set when the database is first created: **PriorityDecayHalfLife** and
-**PriorityUsageResetPeriod**. Each of these parameters represent a duration by
-which to hold usage factors up to the time period where jobs no longer play a
-factor in calculating a usage factor. If these options aren't specified, the
-table defaults to 4 usage columns, each which represent one week's worth of
-jobs.
+The default ``exponential`` calculation accounts for the portion of every
+running or newly completed job that overlaps the interval since the previous
+usage update. At each update, an association's new usage is:
+
+:math:`U_{new} = C_{interval} + r(\Delta t)U_{old}`
+
+where :math:`r(\Delta t) = 2^{-\Delta t/H}` and ``H`` is configured by
+``exponential_decay_half_life`` (one week by default). Thus half of a
+contribution remains after one week and 6.25 percent remains after four weeks.
+For an hourly update the equivalent :math:`\alpha` in
+:math:`U_{new}=C+(1-\alpha)U_{old}` is approximately 0.0041174. Using the actual
+elapsed time means delayed or missed updates do not change the decay rate.
+
+All associations share one timestamp in ``usage_update_state``. This global
+checkpoint makes running-job accounting incremental and prevents the same
+runtime interval from being charged twice. ``association_table.job_usage`` is
+updated directly, and bank usage is then aggregated from those values for the
+fair-share calculation.
+
+Periodic compatibility mode
+===========================
+
+The former bin-based calculation remains available by setting
+``usage_calculation_mode=periodic``. It keeps track of job usage according to
+two properties set when the database is created: **PriorityDecayHalfLife** and
+**PriorityUsageResetPeriod**. With their defaults, the table contains four
+usage periods representing one week each. Only completed jobs are added in
+this mode.
 
 The **job_usage_per_association** table stores past job usage factors per
 association. When an association is first added to the **association** table,
@@ -95,6 +116,10 @@ value is calculated. The ``view-user`` command offers a ``-J/--job-usage``
 optional argument, which will return all of the association's job usage columns
 that make up their historical job usage value:
 
+In exponential mode, period 0 mirrors the complete exponentially decayed usage
+value and older periods are zero. The multi-period breakdown below applies to
+periodic mode.
+
 .. code-block:: console
 
     $ flux account view-user --parsable -J moussa
@@ -113,10 +138,11 @@ system, can ultimately bump up its users' fair-share values after the entire
 hierarchy's job usage and fair-share values are updated.
 
 An optional timestamp can also be specified when running this command to tell
-flux-accounting to *only* consider jobs newer than said timestamp with the
+flux-accounting to *only* consider usage accrued after that timestamp with the
 ``--ignore-older-than`` optional argument. By default, the ``clear-usage``
-command will notify any future job usage updates to ignore jobs submitted under
-that bank older than when the command was issued.
+command uses the time the command was issued. In exponential mode, a job that
+continues running after the reset begins accruing usage again from that cutoff;
+its earlier runtime is not reintroduced.
 
 Reconfiguring Job Usage Parameters After Deployment
 ===================================================
@@ -130,11 +156,16 @@ less weight to historical usage when calculating fair-share values. These
 adjustments can help ensure that job usage calculations remain aligned with the
 current usage patterns and scheduling priorities of the system.
 
-The job usage calculation parameters (``priority_decay_half_life``,
+The periodic job usage calculation parameters (``priority_decay_half_life``,
 ``priority_usage_reset_period``, and ``decay_factor``) can be changed after the
 database has been deployed using the :man1:`flux-account-edit-config` command.
 This allows administrators to adjust how job usage is tracked and decayed
 without recreating the database.
+
+The exponential half-life may also be changed without clearing current usage.
+The new half-life applies to elapsed time beginning with the next update.
+Changing from periodic to exponential mode establishes a new current-time
+checkpoint, so the first exponential update does not replay earlier runtime.
 
 Using the ``edit-config`` command
 ---------------------------------
@@ -142,6 +173,12 @@ Using the ``edit-config`` command
 The ``edit-config`` command accepts one or more key-value pairs to update in
 the configuration table. The following configuration keys control job usage
 calculation:
+
+- ``usage_calculation_mode``: Select ``exponential`` (the default) or the
+  bin-based ``periodic`` compatibility mode.
+
+- ``exponential_decay_half_life``: The time over which a contribution falls to
+  half its previous value. The default is one week (604800 seconds).
 
 - ``priority_decay_half_life``: The time period representing one "usage period"
   of jobs. This determines how often usage bins are rotated.
@@ -160,7 +197,7 @@ supports units such as ``m`` (minutes), ``h`` (hours), and ``d`` (days).
 The Reconfiguration Process
 ----------------------------
 
-When you modify any of the three job usage parameters listed above, the
+When you modify any of the three periodic job usage parameters listed above,
 ``edit-config`` will:
 
 1. Calculate the new number of usage bins based on the updated parameters
@@ -185,13 +222,16 @@ You can also view the current configuration values at any time:
     priority_usage_reset_period | 2419200
     priority_decay_half_life    | 604800
     decay_factor                | 0.5
+    usage_calculation_mode      | exponential
+    exponential_decay_half_life | 604800
 
 Important Considerations
 ------------------------
 
 .. warning::
 
-    Reconfiguring job usage parameters resets all job usage values to 0.0 for
+    Reconfiguring the three periodic job usage parameters resets all job usage
+    values to 0.0 for
     every association in the database. This has several important implications:
 
     - **fair-share values will be affected**: Since fair-share calculations

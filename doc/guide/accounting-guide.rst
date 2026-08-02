@@ -167,8 +167,8 @@ system in sync with Flux:
   flux-accounting DB.
 - The job-archive module scans inactive jobs and dumps them to a sqlite
   database.
-- A script reads the archive database and updates the job usage data in the
-  accounting database.
+- A script queries running and newly inactive jobs and incrementally updates
+  exponentially decayed usage in the accounting database.
 - A script updates the per-user fair share factors in the accounting database.
 - A script pushes updated factors to the multi-factor priority plugin.
 
@@ -256,10 +256,17 @@ consists of the following tables:
 +------------------------------+--------------------------------------------------+
 | bank_table                   | stores banks                                     |
 +------------------------------+--------------------------------------------------+
-| job_usage_factor_table       | stores past job usage factors for associations   |
+| job_usage_factor_table       | stores periodic-mode update state for            |
+|                              | associations                                     |
 +------------------------------+--------------------------------------------------+
-| t_half_life_period_table     | keeps track of the current half-life period for  |
-|                              | calculating job usage factors                    |
+| job_usage_per_association_   | stores the scalar usage mirror in exponential    |
+| table                        | mode and explicit bins in periodic mode           |
++------------------------------+--------------------------------------------------+
+| usage_update_state           | stores the global checkpoint for incremental     |
+|                              | exponential usage updates                        |
++------------------------------+--------------------------------------------------+
+| t_half_life_period_table     | stores the next bin-rotation time for periodic   |
+|                              | compatibility mode                               |
 +------------------------------+--------------------------------------------------+
 | queue_table                  | stores queues, their limits properties, as well  |
 |                              | as their associated priorities                   |
@@ -267,8 +274,8 @@ consists of the following tables:
 | project_table                | stores projects for associations to charge their |
 |                              | jobs against                                     |
 +------------------------------+--------------------------------------------------+
-| jobs                         | stores inactive jobs for job usage and fair      |
-|                              | share calculation                                |
+| jobs                         | stores inactive jobs for reporting and periodic  |
+|                              | compatibility mode                               |
 +------------------------------+--------------------------------------------------+
 | priority_factor_weight_table | stores the weights for each priority factor to   | 
 |                              | be used in the multi-factor priority plugin      |
@@ -316,22 +323,18 @@ adjusted to account for certain resource configurations or other cost-based
 accounting models. See :doc:`../components/job-usage-calculation` for details
 on configuring resource weights.
 
-This job usage factor per association has a half-life decay applied to it as
-time passes. By default, this half-life decay is applied to jobs every week
-for four weeks; jobs older than four weeks no longer play a role in determining
-an association's job usage factor. The configuration parameters that determine
-how to represent a half-life for jobs and how long to consider jobs as part of
-an association's overall job usage are represented by **PriorityDecayHalfLife**
-and  **PriorityUsageResetPeriod**, respectively. These parameters are
-configured when the flux-accounting database is first created.
+By default, each update adds the usage accumulated by running and newly
+completed jobs since the previous update, then exponentially decays the old
+usage. The default decay halves a contribution each week, leaving 6.25 percent
+after four weeks. See :doc:`../components/job-usage-calculation` for the recurrence,
+configuration, and the former bin-based compatibility mode.
 
 Example Job Usage Calculation
 =============================
 
 Below is an example of how flux-accounting calculates an association's current
-job usage. Let's say a user has the following job records from the most
-recent half-life period (by default, jobs that have completed in the
-last week):
+job usage. Let's say a user has the following job records from the most recent
+accounting interval:
 
 .. code-block:: console
 
@@ -355,9 +358,9 @@ So, the usage of the association from this current half life is:
                           = 4000 + 4000 + 4000 + 2000 + 2000
                           = 16000
 
-This current job usage is then added to the association's previous job usage
-stored in the flux-accounting database. This sum then represents the
-association's overall job usage.
+This interval contribution is added to the retained, exponentially decayed
+portion of the association's previous usage. The result becomes the
+association's new overall job usage.
 
 ****************************
 Multi-Factor Priority Plugin

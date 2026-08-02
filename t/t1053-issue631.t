@@ -20,6 +20,10 @@ test_expect_success 'start flux-accounting service' '
 	flux account-service -p ${DB_PATH} -t
 '
 
+test_expect_success 'select periodic usage for deterministic seeded values' '
+	flux account edit-config usage_calculation_mode=periodic
+'
+
 test_expect_success 'add some banks' '
 	flux account add-bank root 1 &&
 	flux account add-bank --parent-bank=root A 1 &&

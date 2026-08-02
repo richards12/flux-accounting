@@ -100,20 +100,23 @@ test_expect_success 'trying to delete decay_factor does not work' '
 
 test_expect_success 'list all configs in config_table' '
 	flux account list-configs > list_configs.test &&
+	sed "s/[[:space:]]*$//" list_configs.test > list_configs.normalized &&
 	cat <<-EOF >list_configs.expected &&
-	key                         | value  
-	----------------------------+--------
+	key                         | value
+	----------------------------+------------
 	priority_usage_reset_period | 2419200
-	priority_decay_half_life    | 604800 
-	decay_factor                | 0.5    
-	node_weight                 | 1.0    
-	core_weight                 | 0.0    
-	gpu_weight                  | 0.0    
-	deny_unknown_queues         | false  
-	key1                        | foo1   
-	key2                        | foo2   
+	priority_decay_half_life    | 604800
+	decay_factor                | 0.5
+	node_weight                 | 1.0
+	core_weight                 | 0.0
+	gpu_weight                  | 0.0
+	deny_unknown_queues         | false
+	usage_calculation_mode      | exponential
+	exponential_decay_half_life | 604800
+	key1                        | foo1
+	key2                        | foo2
 	EOF
-	test_cmp list_configs.test list_configs.expected
+	test_cmp list_configs.normalized list_configs.expected
 '
 
 test_expect_success 'list all configs in config_table in JSON format' '
@@ -123,26 +126,31 @@ test_expect_success 'list all configs in config_table in JSON format' '
 	grep "\"key\": \"priority_decay_half_life\"" list_configs_json.test &&
 	grep "\"value\": \"604800\"" list_configs_json.test &&
 	grep "\"key\": \"decay_factor\"" list_configs_json.test &&
-	grep "\"value\": \"0.5\"" list_configs_json.test
+	grep "\"value\": \"0.5\"" list_configs_json.test &&
+	grep "\"key\": \"usage_calculation_mode\"" list_configs_json.test &&
+	grep "\"key\": \"exponential_decay_half_life\"" list_configs_json.test
 '
 
 test_expect_success 'list all configs with --fields' '
 	flux account list-configs --fields=key > keys.test &&
 	cat keys.test &&
+	sed "s/[[:space:]]*$//" keys.test > keys.normalized &&
 	cat <<-EOF >keys.expected &&
-	key                        
+	key
 	---------------------------
-	core_weight                
-	decay_factor               
-	deny_unknown_queues        
-	gpu_weight                 
-	key1                       
-	key2                       
-	node_weight                
-	priority_decay_half_life   
+	core_weight
+	decay_factor
+	deny_unknown_queues
+	exponential_decay_half_life
+	gpu_weight
+	key1
+	key2
+	node_weight
+	priority_decay_half_life
 	priority_usage_reset_period
+	usage_calculation_mode
 	EOF
-	test_cmp keys.test keys.expected
+	test_cmp keys.normalized keys.expected
 '
 
 test_expect_success 'list all configs with format string' '
@@ -157,6 +165,8 @@ test_expect_success 'list all configs with format string' '
 	core_weight->0.0
 	gpu_weight->0.0
 	deny_unknown_queues->false
+	usage_calculation_mode->exponential
+	exponential_decay_half_life->604800
 	key1->foo1
 	key2->foo2
 	EOF

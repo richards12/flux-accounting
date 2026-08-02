@@ -16,6 +16,7 @@ import sqlite3
 import sys
 import tempfile
 import shutil
+import time
 
 from argparse import RawDescriptionHelpFormatter
 
@@ -284,6 +285,8 @@ def init_config_table(cur):
         ("core_weight", "0.0"),
         ("gpu_weight", "0.0"),
         ("deny_unknown_queues", "false"),
+        ("usage_calculation_mode", "exponential"),
+        ("exponential_decay_half_life", str(604800)),
     ]
 
     for key, value in config_entries:
@@ -373,6 +376,14 @@ def update_db(path, new_db):
 
             init_priority_factor_table(old_cur)
             init_config_table(old_cur)
+
+            old_cur.execute(
+                """
+                INSERT OR IGNORE INTO usage_update_state (cluster, last_update)
+                VALUES (?, ?)
+                """,
+                ("cluster", time.time()),
+            )
 
             # update user_version for DB
             old_cur.execute(

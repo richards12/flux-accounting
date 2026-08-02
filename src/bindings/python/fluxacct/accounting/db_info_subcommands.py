@@ -345,6 +345,7 @@ def edit_config(conn, cursor, key_value_strings):
     bin_config_keys = {"priority_usage_reset_period", "priority_decay_half_life"}
     usage_config_keys = {"node_weight", "core_weight", "gpu_weight"}
     requires_rebin = False
+    reset_continuous_checkpoint = False
 
     for key_value_string in key_value_strings:
         key, value = key_value_string.split("=")
@@ -366,6 +367,24 @@ def edit_config(conn, cursor, key_value_strings):
             # ensure value is exactly "true" or "false" (case-insensitive)
             if value.lower() not in ["true", "false"]:
                 raise ValueError("deny_unknown_queues must be 'true' or 'false'")
+        if key == "usage_calculation_mode":
+            value = value.lower()
+            if value not in ["exponential", "periodic"]:
+                raise ValueError(
+                    "usage_calculation_mode must be 'exponential' or 'periodic'"
+                )
+            current_mode = cursor.execute(
+                "SELECT value FROM config_table WHERE key=?", (key,)
+            ).fetchone()
+            reset_continuous_checkpoint = (
+                value == "exponential"
+                and current_mode is not None
+                and current_mode[0].lower() != "exponential"
+            )
+        if key == "exponential_decay_half_life":
+            value = parse_fsd(str(value))
+            if float(value) <= 0.0:
+                raise ValueError("exponential_decay_half_life must be greater than 0")
         cursor.execute(
             "UPDATE config_table SET value=? WHERE key=?",
             (value, key),
@@ -376,6 +395,11 @@ def edit_config(conn, cursor, key_value_strings):
     if requires_rebin:
         # pylint: disable=no-value-for-parameter
         reconfigure_usage_bins(conn)
+    if reset_continuous_checkpoint:
+        cursor.execute(
+            "UPDATE usage_update_state SET last_update=? WHERE cluster='cluster'",
+            (time.time(),),
+        )
 
     conn.commit()
     return 0
@@ -394,6 +418,8 @@ def delete_config(conn, cursor, key):
         "core_weight",
         "gpu_weight",
         "deny_unknown_queues",
+        "usage_calculation_mode",
+        "exponential_decay_half_life",
     ]:
         raise ValueError(
             "key-value pair is not allowed to be removed from config_table"

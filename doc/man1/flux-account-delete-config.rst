@@ -29,6 +29,8 @@ for job usage calculation:
 - ``priority_usage_reset_period``
 - ``priority_decay_half_life``
 - ``decay_factor``
+- ``usage_calculation_mode``
+- ``exponential_decay_half_life``
 
 Attempting to delete any of these keys will result in an error.
 

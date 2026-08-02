@@ -38,6 +38,12 @@ def main():
     filename = sys.argv[1]
     c.create_db(filename)
     conn = sqlite3.connect(filename)
+    # This fixture directly seeds scalar usage and tests the legacy fair-share
+    # hierarchy, so select periodic mode to avoid time-dependent decay.
+    conn.execute(
+        "UPDATE config_table SET value='periodic' " "WHERE key='usage_calculation_mode'"
+    )
+    conn.commit()
 
     b.add_bank(conn, bank="root", shares=1000)
     b.add_bank(conn, parent_bank="root", bank="account1", shares=1000)
