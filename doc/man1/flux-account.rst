@@ -132,7 +132,8 @@ See :man1:`flux-account-list-banks` for more details.
 bank-info
 ^^^^^^^^^
 
-Display fairshare and priority information for banks and users.
+Display normalized shares and usage for a bank hierarchy and fair-share values
+for user-bank associations.
 
 See :man1:`flux-account-bank-info` for more details.
 

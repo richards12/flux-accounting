@@ -92,6 +92,12 @@ Normalized Shares
   to the parent's normalized shares and represent the entity's portion
   of the root allocation.
 
+  Normalized shares are a root-relative reporting value. They are distinct
+  from the local, sibling-relative weights used by the hierarchical weighted
+  walk described in :doc:`fair-share`. The weighted walk does not multiply
+  normalized shares or local weights along the path from the root to an
+  association.
+
 Usage
   Total job usage accumulated by this entity (displayed only with
   ``--verbose``). For associations, this is their individual usage.
@@ -106,8 +112,9 @@ Norm Usage
     \text{Usage}_{normalized_{node}} = \frac{\text{Usage}_{node}}{\text{Usage}_{root}}
 
 Level FS
-  The fair-share value for the association. For more details on
-  fairshare calculation, see :doc:`fair-share`.
+  The final fair-share value stored for an association. Banks display ``--``
+  because they have aggregate usage and intermediate traversal weights, but do
+  not receive a final fair-share value. For details, see :doc:`fair-share`.
 
 ********
 Examples

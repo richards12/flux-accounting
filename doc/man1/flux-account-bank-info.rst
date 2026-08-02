@@ -15,9 +15,10 @@ DESCRIPTION
 
 .. program:: flux account bank-info
 
-:program:`flux account bank-info` displays fair-share and shares information
-for banks and users in the database. By default, if no options are specified,
-it shows information for the current user.
+:program:`flux account bank-info` displays normalized shares and usage for a
+bank hierarchy, along with final fair-share values for user-bank associations.
+Banks do not have final fair-share values. By default, if no options are
+specified, the command shows information for the current user.
 
 .. option:: -t/--tree <bank>
 

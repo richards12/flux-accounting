@@ -10,7 +10,7 @@ the developers._
 
 Development for a bank/accounting interface for the Flux resource manager.
 Writes and saves user account information to persistent storage using Python's
-SQLite3 API. Calculates fair-share values for users and banks based on
+SQLite3 API. Calculates fair-share values for user-bank associations based on
 historical job data. Generates job priority values for users with a multi-factor
 priority plugin.
 

@@ -7,7 +7,11 @@ Fair-Share Calculation
 *key terms: weighted walk*
 
 This document outlines how fair-share is calculated for a hierarchy of banks
-and users in a flux-accounting database.
+and user-bank associations in a flux-accounting database.
+
+An *association* is the pairing of a user with a bank. A user who belongs to
+multiple banks has a separate association, with separate shares, usage, and
+fair-share value, for each bank.
 
 ********
 Overview
@@ -54,15 +58,21 @@ structure:
         ├── user2
         └── user5
 
-This structure is used to model relationships between banks and users, where:
+Here, ``user2`` appears under both bank ``A`` and bank ``C``. These leaves
+represent two distinct associations: (``user2``, ``A``) and (``user2``,
+``C``).
 
-- each bank and user can have associated usage and shares
+This structure is used to model relationships between banks and associations,
+where:
+
+- each bank and association has usage and shares
 - parent banks aggregate information about their subtree
-- job usage and allocated shares are used to calculate the fair-share for each bank and user
+- banks receive intermediate weights that determine traversal order
+- final fair-share values are assigned to association leaves
 
 Each bank in the hierarchy can have a parent (aside from the root bank) and
-children, forming a tree. The sub-banks which users belong can be considered
-intermediate nodes, and users are the leaf nodes.
+children, forming a tree. Sub-banks are intermediate nodes, and associations
+are the leaf nodes.
 
 The node's attributes help determine its position and contribution within the
 tree. These attributes consist of:
@@ -72,28 +82,33 @@ tree. These attributes consist of:
 
 The ``weighted_tree_node_t`` class models a node in a weighted hierarchical
 tree used to calculate fair-share distribution across a resource hierarchy (in
-flux-accounting's case, a hierarchy of banks and users).
+flux-accounting's case, a hierarchy of banks and associations).
+
+Although both banks and associations receive weights during the calculation,
+those weights are not fair-share values. A bank's weight determines when its
+subtree is visited. The resulting global order of association leaves determines
+the fair-share values stored in the database.
 
 ***************
 The Calculation
 ***************
 
-The fair-share calculation can be described as:
+The calculation has two distinct stages. First, children are ordered locally
+within each parent. Second, a hierarchical weighted walk turns that local
+ordering into a global ordering of all active associations.
 
-.. math::
+Local weights
+-------------
 
-  \text{F} = \frac{\text{rank}_{node}}{\text{N}_{siblings}}
-
-where the rank of a node :math:`n` is determined by comparing its weight to
-that of its siblings. Weights (and thus, ranks) are sorted in descending order,
-first by bank, and then by user.
+For each parent, the weight of each child :math:`n` is calculated relative to
+the other children of that same parent:
 
 .. math::
 
   \text{weight}_{n} = \frac{\text{shares}_{weighted}}{\text{usage}_{weighted}}
 
-The weighted shares and weighted usage values are calculated by looking at the
-proportion of a node's shares and usage compared to its siblings:
+The weighted shares and weighted usage values are the proportion of a node's
+shares and usage among that node and its siblings:
 
 .. math::
 
@@ -103,8 +118,96 @@ proportion of a node's shares and usage compared to its siblings:
 
   \text{usage}_{weighted} = \frac{\text{usage}_{n}}{\text{usage}_{n+siblings}}
 
-The banks are then sorted in descending order by weight. Once the banks are
-sorted, the users in each bank are then sorted by their respective weights.
+Children are sorted in descending order by weight. A child with zero shares has
+weight zero. A child with nonzero shares and zero usage receives the maximum
+weight so that it is visited before children with nonzero usage.
+
+The weights at one level are not multiplied by weights at another level. In
+particular, the normalized shares displayed by :doc:`bank-info` are a separate
+reporting value and are not used as the node weights in the weighted walk.
+
+Hierarchical weighted walk
+--------------------------
+
+Starting at the root, the algorithm recursively visits children, depth first,
+in descending weight order. When a child is a bank, the walk descends into that
+bank and visits its subtree before proceeding to the next lower-weight sibling
+bank.
+When a child is an association leaf, the association receives the next position
+in the global visit order.
+
+In simplified form, the algorithm is:
+
+.. code-block:: text
+
+   aggregate association usage into every ancestor bank
+
+   visit(parent):
+       calculate each child's weight relative to its siblings
+       sort the children by descending weight
+       for each child in that order:
+           if child is a bank:
+               visit(child)
+           otherwise:
+               record the association in the global visit order
+
+Consequently, if one bank has a strictly greater weight than a sibling bank,
+every association in the higher-weight bank's subtree is visited before every
+association in the lower-weight sibling's subtree. This applies recursively to
+arbitrarily deep bank hierarchies.
+
+For example, consider a hierarchy with several organizational levels:
+
+.. code-block:: text
+
+   root
+   ├── Dept A
+   │   ├── Group A.1
+   │   │   ├── Bank A.1.a
+   │   │   └── Bank A.1.b
+   │   └── Group A.2
+   ├── Dept B
+   │   ├── Group B.1
+   │   └── Group B.2
+   └── Dept C
+       ├── Group C.1
+       └── Group C.2
+
+If Department A has a strictly greater local weight than Departments B and C,
+the walk visits all active associations below Department A before any
+association below Departments B or C. Within Department A, Groups A.1 and A.2
+are independently ordered using their local weights, and the same procedure is
+repeated for their child banks and associations. A descendant's local weight
+cannot move it ahead of an
+association in a higher-ranked sibling department, because the walk completes
+the higher-ranked department's subtree first.
+
+Final association fair-share
+----------------------------
+
+Let :math:`N` be the total number of active association leaves in the tree and
+let :math:`q` be an association's one-based position in the global visit order,
+where :math:`q=1` is visited first. Its fair-share value is:
+
+.. math::
+
+  F(q) = \frac{N-q+1}{N}
+
+Thus, the first association receives :math:`1`, the second receives
+:math:`(N-1)/N`, and the last receives :math:`1/N`. Banks do not receive final
+fair-share values; their aggregate usage and local weights affect the order in
+which association leaves are visited.
+
+Ties
+----
+
+Associations with equal weights under the same parent receive the same
+fair-share value, and the tied group consumes the corresponding number of
+positions in the global order. When sibling banks have equal weights, their
+children are merged into a virtual node and sorted together. Their descendant
+associations may therefore interleave rather than one tied bank's entire
+subtree being visited first. Statements about one complete subtree preceding
+another require the parent-level weights to be strictly ordered.
 
 an example
 ----------
@@ -230,7 +333,7 @@ We apply the same process to a bank that holds users. Take ``account3`` for exam
 
 .. math::
 
-  \text{s_weighted}_{account3} = \frac{\text{shares}_{account3}}{\text{shares}_{account3+siblings}} = \frac{\text{10}}{\text{1110}} = \text{0.0909091}
+  \text{s_weighted}_{account3} = \frac{\text{shares}_{account3}}{\text{shares}_{account3+siblings}} = \frac{\text{10}}{\text{1110}} = \text{0.00900901}
 
 .. math::
 
@@ -345,13 +448,12 @@ hierarchy:
      - leaf.1.2
      - 0.0990991
 
-To calculate the fair-share value :math:`F` for each user, we simply divide
-each user's rank by the number of users. As an example, take ``leaf.2.2``,
-which ranks 4th among all of the users:
+There are :math:`N=7` associations in this tree, and ``leaf.2.2`` is
+:math:`q=4` in the global visit order. Therefore, its fair-share value is:
 
 .. math::
 
-  \text{F}_{leaf.2.2} = \frac{\text{rank}_{leaf.2.2}}{\text{N}_{users}} = \frac{\text{4}}{\text{7}} = \text{0.571429}
+  \text{F}_{leaf.2.2} = \frac{N-q+1}{N} = \frac{7-4+1}{7} = \text{0.571429}
 
 After performing a *weighted walk* on this hierarchy, the fair-share distribution
 for the users look like this:
@@ -426,5 +528,14 @@ Glossary
 ********
 
 weighted walk
-  The traversal of a hierarchy starting from the root, during which the weights
-  for each bank and user are calculated.
+  A tie-aware, depth-first traversal of the hierarchy. At every parent, children
+  are ordered by weights calculated relative to their siblings. The resulting
+  global association order determines final fair-share values.
+
+local weight
+  A sibling-relative shares-to-usage ratio used to order a parent's children
+  during the weighted walk. It is not a final fair-share value.
+
+visit position
+  An association's one-based position in the global weighted-walk order, with
+  the most favored association at position one.
